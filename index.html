@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mhytos</title>
+  <meta name="color-scheme" content="light" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Pular para o conteúdo</a>
+
+  <div class="app">
+    <!-- ============ RAIL (navegação) ============ -->
+    <nav class="rail" aria-label="Navegação principal">
+      <a class="rail__logo" href="#" data-view-link="agenda" aria-label="Mhytos — início">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6.5l7 7 7-7V18"/></svg>
+      </a>
+
+      <div class="rail__nav">
+        <button class="rail__btn is-active" data-view="agenda" aria-label="Agenda" title="Agenda (1)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+        </button>
+        <button class="rail__btn" data-view="tarefas" aria-label="Tarefas" title="Tarefas (2)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8 12 3 3 5-6"/></svg>
+        </button>
+        <button class="rail__btn" data-view="paginas" aria-label="Páginas" title="Páginas (3)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        </button>
+        <button class="rail__btn" data-action="backup" aria-label="Backup dos dados" title="Backup dos dados">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+        </button>
+        <button class="rail__btn" data-action="shortcuts" aria-label="Atalhos de teclado" title="Atalhos (?)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/></svg>
+        </button>
+      </div>
+
+      <div class="rail__bottom">
+        <div class="fab-wrap">
+          <div class="popover fab-menu" id="fabMenu" role="menu" hidden>
+            <button role="menuitem" data-action="new-task">Nova tarefa <kbd>N</kbd></button>
+            <button role="menuitem" data-action="new-event">Novo evento <kbd>E</kbd></button>
+            <button role="menuitem" data-action="new-page">Nova página <kbd>P</kbd></button>
+          </div>
+          <button class="fab" id="fab" aria-label="Criar" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div class="avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+        </div>
+      </div>
+    </nav>
+
+    <!-- ============ SIDEBAR (painéis empilhados) ============ -->
+    <aside class="sidebar" aria-label="Resumo lateral">
+      <header class="card side-head">
+        <div>
+          <h1 class="side-head__title">Mhytos</h1>
+          <p class="side-head__greet" id="greeting">Olá</p>
+        </div>
+        <span class="side-head__date" id="todayBadge"></span>
+      </header>
+
+      <section class="card card--dark minical" aria-label="Calendário do mês">
+        <div class="minical__head">
+          <button class="icon-btn icon-btn--light" id="minicalPrev" aria-label="Mês anterior">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+          </button>
+          <span class="minical__label" id="minicalLabel"></span>
+          <button class="icon-btn icon-btn--light" id="minicalNext" aria-label="Próximo mês">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="minical__grid" id="minicalGrid"></div>
+      </section>
+
+      <section class="next-wrap" id="nextCard" aria-label="Próximo compromisso"></section>
+
+      <section class="card" aria-labelledby="areasTitle">
+        <div class="card__head">
+          <h2 id="areasTitle">Áreas</h2>
+          <button class="link-btn" id="clearFilter" hidden>Limpar filtro</button>
+        </div>
+        <ul class="area-list" id="areaList"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="pagesTitle">
+        <div class="card__head">
+          <h2 id="pagesTitle">Páginas</h2>
+          <button class="icon-btn" data-action="new-page" aria-label="Nova página">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <ul class="side-list" id="pageList"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="calsTitle">
+        <div class="card__head">
+          <h2 id="calsTitle">Agendas</h2>
+          <button class="icon-btn" data-action="connect-cal" aria-label="Conectar agenda">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <ul class="side-list" id="calList"></ul>
+      </section>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main" id="main" tabindex="-1">
+
+      <!-- AGENDA -->
+      <section class="view" data-view-panel="agenda" aria-labelledby="agendaTitle">
+        <header class="main-head">
+          <h2 class="display" id="agendaTitle"></h2>
+          <div class="main-head__actions">
+            <div class="seg" role="group" aria-label="Modo de visualização">
+              <button class="seg__btn" data-mode="mes" aria-pressed="true">Mês</button>
+              <button class="seg__btn" data-mode="semana" aria-pressed="false">Semana</button>
+            </div>
+            <div class="seg" role="group" aria-label="Navegar no tempo">
+              <button class="seg__btn" id="prevBtn" aria-label="Anterior">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+              </button>
+              <button class="seg__btn" id="todayBtn">Hoje</button>
+              <button class="seg__btn" id="nextBtn" aria-label="Próximo">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button class="btn btn--dark" data-action="new-event">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Novo evento
+            </button>
+          </div>
+        </header>
+
+        <div class="legend" id="legend" aria-label="Datas de marketing exibidas"></div>
+
+        <div id="agendaBody"></div>
+      </section>
+
+      <!-- TAREFAS -->
+      <section class="view" data-view-panel="tarefas" aria-labelledby="tasksTitle" hidden>
+        <header class="main-head">
+          <h2 class="display" id="tasksTitle">Tarefas <span id="tasksCount"></span></h2>
+          <div class="main-head__actions">
+            <button class="btn btn--dark" data-action="new-task">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Nova tarefa
+            </button>
+          </div>
+        </header>
+
+        <form class="quickadd" id="quickAdd" autocomplete="off">
+          <input class="quickadd__input" name="title" placeholder="Adicionar tarefa rápida… (Enter para salvar)" aria-label="Título da tarefa" />
+          <select name="area" class="select area-select" aria-label="Área"></select>
+          <input type="date" name="due" class="select" aria-label="Prazo" />
+          <button class="btn btn--dark" type="submit">Adicionar</button>
+        </form>
+
+        <div class="chips" id="taskChips" aria-label="Filtrar por área"></div>
+        <div class="board" id="board"></div>
+      </section>
+
+      <!-- PÁGINAS -->
+      <section class="view view--pages" data-view-panel="paginas" aria-label="Páginas" hidden>
+        <div class="tabs" id="pageTabs" role="tablist" aria-label="Páginas abertas"></div>
+        <div id="pageWrap"></div>
+      </section>
+    </main>
+
+    <!-- ============ PANEL ============ -->
+    <aside class="panel" aria-label="Panorama">
+      <header class="panel__head">
+        <div>
+          <h2 class="panel__title">Panorama</h2>
+          <p class="panel__sub" id="panelSub"></p>
+        </div>
+        <p class="panel__stat" id="panelStat"></p>
+      </header>
+
+      <div class="panel__viz" id="panelViz"></div>
+
+      <div class="panel__cards">
+        <article class="mini-card mini-card--wide">
+          <header class="mini-card__head"><h3>Datas de marketing</h3></header>
+          <ul class="mkt-list" id="panelMkt"></ul>
+        </article>
+        <article class="mini-card">
+          <header class="mini-card__head">
+            <h3>Tarefas</h3>
+            <button class="icon-btn icon-btn--xs" data-action="new-task" aria-label="Nova tarefa">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </header>
+          <ul class="mini-list" id="panelTasks"></ul>
+        </article>
+        <article class="mini-card">
+          <header class="mini-card__head"><h3>Páginas</h3></header>
+          <div class="doc-stack" id="panelDocs"></div>
+        </article>
+        <article class="mini-card">
+          <header class="mini-card__head"><h3>Notas rápidas</h3></header>
+          <textarea class="notes" id="quickNotes" placeholder="Anote algo…" aria-label="Notas rápidas"></textarea>
+        </article>
+      </div>
+
+      <footer class="panel__bar">
+        <button class="round-btn" data-action="new-event" aria-label="Novo evento" title="Novo evento">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+        </button>
+        <button class="pomo" id="pomoBtn" aria-label="Iniciar foco de 25 minutos">
+          <span class="pomo__icon" id="pomoIcon" aria-hidden="true"></span>
+          <span id="pomoTime">25:00</span>
+        </button>
+        <button class="round-btn" id="pomoReset" aria-label="Reiniciar foco" title="Reiniciar foco">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- ============ DIÁLOGOS ============ -->
+  <dialog class="dlg" id="eventDialog" aria-labelledby="eventDialogTitle">
+    <form class="dlg__form" id="eventForm" novalidate>
+      <header class="dlg__head">
+        <h3 id="eventDialogTitle">Novo evento</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <input type="hidden" name="eid" />
+      <label class="field"><span>Título</span><input name="title" placeholder="Ex.: Reunião com cliente" /></label>
+      <div class="field-row">
+        <label class="field"><span>Área</span><select name="area" class="area-select"></select></label>
+        <label class="field"><span>Data</span><input type="date" name="date" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>Início</span><input type="time" name="start" /></label>
+        <label class="field"><span>Fim</span><input type="time" name="end" /></label>
+      </div>
+      <p class="field-hint">Deixe o início vazio para um evento de dia inteiro.</p>
+      <label class="field"><span>Local ou link</span><input name="location" placeholder="Opcional" /></label>
+      <p class="field-error" id="eventError" role="alert"></p>
+      <footer class="dlg__actions">
+        <button type="button" class="btn btn--danger" id="eventDelete" hidden>Excluir</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button type="submit" class="btn btn--dark">Salvar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="taskDialog" aria-labelledby="taskDialogTitle">
+    <form class="dlg__form" id="taskForm" novalidate>
+      <header class="dlg__head">
+        <h3 id="taskDialogTitle">Nova tarefa</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <input type="hidden" name="tid" />
+      <label class="field"><span>Título</span><input name="title" placeholder="Ex.: Entregar relatório" /></label>
+      <div class="field-row">
+        <label class="field"><span>Área</span><select name="area" class="area-select"></select></label>
+        <label class="field"><span>Prazo</span><input type="date" name="due" /></label>
+      </div>
+      <label class="field"><span>Prioridade</span>
+        <select name="priority"><option value="normal">Normal</option><option value="alta">Alta</option></select>
+      </label>
+      <p class="field-error" id="taskError" role="alert"></p>
+      <footer class="dlg__actions">
+        <button type="button" class="btn btn--danger" id="taskDelete" hidden>Excluir</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button type="submit" class="btn btn--dark">Salvar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="calDialog" aria-labelledby="calDialogTitle">
+    <form class="dlg__form" id="calForm" novalidate>
+      <header class="dlg__head">
+        <h3 id="calDialogTitle">Conectar agenda</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <p class="dlg__lead">Importe um arquivo <b>.ics</b> exportado do Google Agenda, Outlook ou Apple Calendar — ou um calendário de marketing em .ics.</p>
+      <label class="field"><span>Nome da agenda</span><input name="name" placeholder="Ex.: Google — Faculdade" /></label>
+      <label class="field"><span>Área</span><select name="area" class="area-select"></select></label>
+      <label class="field"><span>Arquivo .ics</span><input type="file" name="file" accept=".ics,text/calendar" /></label>
+      <details class="dlg__help">
+        <summary>Como exportar do Google Agenda?</summary>
+        <ol>
+          <li>Abra o Google Agenda no computador e vá em <b>Configurações</b>.</li>
+          <li>Em <b>Importar e exportar</b>, clique em <b>Exportar</b>.</li>
+          <li>Descompacte o .zip e escolha o arquivo .ics da agenda desejada.</li>
+        </ol>
+      </details>
+      <p class="dlg__note">Sincronização automática com login (OAuth) é o próximo passo do projeto — exige um pequeno servidor.</p>
+      <p class="field-error" id="calError" role="alert"></p>
+      <footer class="dlg__actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button type="submit" class="btn btn--dark">Importar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="backupDialog" aria-labelledby="backupTitle">
+    <div class="dlg__form">
+      <header class="dlg__head">
+        <h3 id="backupTitle">Backup dos dados</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <p class="dlg__lead">Seus dados ficam salvos só neste navegador. Baixe um backup para guardar uma cópia ou levar o Mhytos para outro computador.</p>
+      <ul class="backup-stats" id="backupStats"></ul>
+      <button type="button" class="btn btn--dark backup-btn" id="backupExport">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        Baixar backup (.json)
+      </button>
+      <label class="btn backup-btn backup-import">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>
+        Restaurar de um arquivo
+        <input type="file" id="backupImport" accept=".json,application/json" />
+      </label>
+      <p class="dlg__note">Restaurar substitui os dados atuais deste navegador — você pode desfazer logo em seguida.</p>
+      <p class="field-error" id="backupError" role="alert"></p>
+    </div>
+  </dialog>
+
+  <dialog class="dlg" id="shortcutsDialog" aria-labelledby="shortcutsTitle">
+    <div class="dlg__form">
+      <header class="dlg__head">
+        <h3 id="shortcutsTitle">Atalhos</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <dl class="keys">
+        <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Agenda, Tarefas, Páginas</dd>
+        <dt><kbd>M</kbd> / <kbd>S</kbd></dt><dd>Agenda em Mês ou Semana</dd>
+        <dt><kbd>N</kbd></dt><dd>Nova tarefa</dd>
+        <dt><kbd>E</kbd></dt><dd>Novo evento</dd>
+        <dt><kbd>P</kbd></dt><dd>Nova página</dd>
+        <dt><kbd>T</kbd></dt><dd>Voltar para hoje</dd>
+        <dt><kbd>/</kbd></dt><dd>Comandos de bloco (dentro de uma página)</dd>
+        <dt><kbd>#</kbd> <kbd>-</kbd> <kbd>[]</kbd> <kbd>&gt;</kbd></dt><dd>Atalhos de Markdown nas páginas</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Fechar menus e janelas</dd>
+      </dl>
+    </div>
+  </dialog>
+
+  <div class="popover slash" id="slashMenu" role="listbox" aria-label="Tipos de bloco" hidden></div>
+  <div class="popover emoji-pop" id="emojiPop" role="dialog" aria-label="Escolher ícone" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/dates.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

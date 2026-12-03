@@ -1,0 +1,12 @@
+# Configurações locais do Claude Code
+.claude/
+
+# Backups pessoais exportados pelo painel — nunca publicar
+mhytos-backup-*.json
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/
