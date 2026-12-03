@@ -222,7 +222,12 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch { toast('Não foi possível salvar neste navegador.'); }
   }
-  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 250); }
+  /** Salva localmente; com sync=true também avisa a sincronização (se houver). */
+  function save(sync = true) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 250);
+    if (sync) window.MhytosSync?.changed();
+  }
   window.addEventListener('beforeunload', persist);
 
   /* ---------- Seletores de dados ---------- */
@@ -956,7 +961,7 @@
      ========================================================= */
   function setView(v) {
     state.view = v;
-    save();
+    save(false);
     $$('[data-view-panel]').forEach((s) => { s.hidden = s.dataset.viewPanel !== v; });
     $$('.rail__btn[data-view]').forEach((b) => {
       const on = b.dataset.view === v;
@@ -969,7 +974,7 @@
   }
   function setMode(mode) {
     state.agendaMode = mode;
-    save();
+    save(false);
     if (mode === 'mes') ui.month = firstOfMonth(fromISO(ui.weekStart));
     renderAgenda(); renderMiniCal();
   }
@@ -998,7 +1003,7 @@
     ui.weekStart = iso;
     ui.calMonth = firstOfMonth(fromISO(iso));
     state.agendaMode = 'semana';
-    save();
+    save(false);
     if (state.view !== 'agenda') setView('agenda');
     renderAgenda(); renderMiniCal();
   }
@@ -1274,9 +1279,10 @@
     }
     const previous = JSON.parse(JSON.stringify(state));
     replaceState(data);
+    window.MhytosSync?.changed();
     $('#backupDialog').close();
     toast(`Backup restaurado: ${data.tasks.length} tarefas, ${data.pages.length} páginas`, {
-      label: 'Desfazer', fn: () => { replaceState(previous); toast('Dados anteriores de volta'); },
+      label: 'Desfazer', fn: () => { replaceState(previous); window.MhytosSync?.changed(); toast('Dados anteriores de volta'); },
     });
   }
 
@@ -1346,6 +1352,7 @@
         break;
       case 'shortcuts': $('#shortcutsDialog').showModal(); break;
       case 'backup': openBackupDialog(); break;
+      case 'account': window.MhytosSync?.open(); break;
       default: break;
     }
   }
@@ -1508,6 +1515,9 @@
     renderPanel();
     renderPomo();
   }
+
+  // Interface usada pela sincronização (js/sync.js)
+  window.MhytosApp = { getState: () => state, load: replaceState, toast };
 
   fillAreaSelects();
   bindDialogs();

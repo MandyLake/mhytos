@@ -13,7 +13,23 @@ Painel pessoal de vida: agenda, tarefas por área e páginas de anotação — f
 
 ## Onde ficam os dados
 
-Tudo é salvo no `localStorage` do navegador em que você usa o painel. Nada é enviado para servidor nenhum — por isso, use **Backup → Baixar backup** para guardar uma cópia ou trocar de computador.
+Tudo é salvo no `localStorage` do navegador em que você usa o painel. Sem a sincronização (abaixo), nada é enviado para servidor nenhum — use **Backup → Baixar backup** para guardar uma cópia ou trocar de computador.
+
+## Sincronização entre aparelhos (opcional)
+
+Com login, o Mhytos envia seus dados para um banco no **Supabase** e baixa nos outros aparelhos. Sem configurar, tudo continua funcionando só no navegador.
+
+1. Crie uma conta em [supabase.com](https://supabase.com) e um **New project** (região: *South America (São Paulo)*).
+2. No projeto, abra **SQL Editor → New query**, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**.
+3. Em **Authentication → URL Configuration**:
+   - **Site URL**: `https://mandylake.github.io/mhytos/`
+   - **Redirect URLs**: adicione `https://mandylake.github.io/mhytos/` e `http://localhost:5173/`
+4. Em **Project Settings → API Keys**, copie a **Project URL** e a chave **publishable** (ou *anon*) e coloque em [`js/config.js`](js/config.js).
+   ⚠️ Nunca use a chave *secret* / *service_role* no site.
+5. Publique, abra o Mhytos, clique no ícone de pessoa (canto inferior esquerdo) e entre com seu e-mail.
+6. Depois de criar a sua conta: **Authentication → Sign In / Providers → desative "Allow new users to sign up"**, para ninguém mais criar conta no seu projeto.
+
+Como funciona: cada alteração é enviada alguns segundos depois. Se a nuvem e o aparelho tiverem mudanças diferentes (ou no primeiro login em um aparelho novo), o Mhytos pergunta qual versão manter — nada é sobrescrito em silêncio. A tela aberta, o modo da agenda e as abas são preferências de cada aparelho e não são sincronizados.
 
 ## Rodar no computador
 
