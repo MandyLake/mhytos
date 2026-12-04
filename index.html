@@ -97,6 +97,13 @@
           </button>
         </div>
         <ul class="side-list" id="pageList"></ul>
+        <div class="card__sub">
+          <span class="card__sub-title"><span class="notion-mark" aria-hidden="true">N</span>Notion</span>
+          <button class="icon-btn icon-btn--xs" data-action="notion-search" aria-label="Buscar páginas do Notion" title="Buscar no Notion">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+        </div>
+        <ul class="side-list" id="notionList"></ul>
       </section>
 
       <section class="card" aria-labelledby="calsTitle">
@@ -333,6 +340,18 @@
       </label>
       <p class="dlg__note">Restaurar substitui os dados atuais deste navegador — você pode desfazer logo em seguida.</p>
       <p class="field-error" id="backupError" role="alert"></p>
+    </div>
+  </dialog>
+
+  <dialog class="dlg dlg--wide" id="notionDialog" aria-labelledby="notionTitle">
+    <div class="dlg__form">
+      <header class="dlg__head">
+        <h3 id="notionTitle"><span class="notion-mark notion-mark--lg" aria-hidden="true">N</span> Páginas do Notion</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="acct" id="notionBody" aria-live="polite"></div>
     </div>
   </dialog>
 

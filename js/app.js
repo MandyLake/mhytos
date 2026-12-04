@@ -207,7 +207,11 @@
     return seed();
   }
   const state = load();
+  state.notionPages ||= [];
   const ui = {
+    notionLoading: new Set(),
+    notionErrors: {},
+    notionResults: [],
     areaFilter: null,
     month: firstOfMonth(new Date()),
     weekStart: todayISO(),
@@ -328,6 +332,7 @@
       ? state.pages.map((p) => `<li><button class="side-item ${p.id === active ? 'is-active' : ''}" data-open-page="${p.id}">
           <span class="side-item__icon" aria-hidden="true">${p.icon}</span><span class="side-item__label">${esc(p.title || 'Sem título')}</span></button></li>`).join('')
       : '<li class="side-empty">Nenhuma página ainda</li>';
+    renderNotionList();
   }
 
   function renderCals() {
@@ -570,16 +575,20 @@
      RENDER — PÁGINAS
      ========================================================= */
   function renderTabs() {
-    state.openTabs = state.openTabs.filter((id) => getPage(id));
+    state.openTabs = state.openTabs.filter((id) => (isNotionTab(id) ? notionMeta(id.slice(7)) : getPage(id)));
     $('#pageTabs').innerHTML = state.openTabs.map((id) => {
-      const p = getPage(id), on = id === state.activePage, t = esc(p.title || 'Sem título');
-      return `<div class="tab ${on ? 'is-active' : ''}">
-        <button class="tab__btn" role="tab" aria-selected="${on}" data-open-page="${id}"><span aria-hidden="true">${p.icon}</span><span class="tab__title">${t}</span></button>
+      const notion = isNotionTab(id);
+      const p = notion ? notionMeta(id.slice(7)) : getPage(id);
+      const on = id === state.activePage, t = esc(p.title || 'Sem título');
+      const icon = notion ? iconHTML(p.icon, 'nicon--sm') : p.icon;
+      return `<div class="tab ${on ? 'is-active' : ''} ${notion ? 'tab--notion' : ''}">
+        <button class="tab__btn" role="tab" aria-selected="${on}" data-open-page="${esc(id)}"><span aria-hidden="true">${icon}</span><span class="tab__title">${t}</span>${notion ? '<span class="notion-mark" aria-label="do Notion">N</span>' : ''}</button>
         <button class="tab__close" data-close-tab="${id}" aria-label="Fechar aba ${t}">${svg(ICON.x, 12)}</button></div>`;
     }).join('') + `<button class="tab-add" data-action="new-page" aria-label="Nova página" title="Nova página (P)">${svg(ICON.plus, 16, 2.2)}</button>`;
   }
 
   function renderPageBody() {
+    if (isNotionTab(state.activePage)) { renderNotionBody(state.activePage.slice(7)); return; }
     const p = curPage();
     const wrap = $('#pageWrap');
     if (!p) {
@@ -900,8 +909,293 @@
     touch();
   }
 
+  /* =========================================================
+     NOTION — páginas lidas pela função segura do Supabase
+     ========================================================= */
+  const NOTION_CACHE_KEY = 'mhytos:notion-cache';
+  const NOTION_FRESH_MS = 10 * 60 * 1000;
+  const notionCache = (() => { try { return JSON.parse(localStorage.getItem(NOTION_CACHE_KEY) || '{}'); } catch { return {}; } })();
+  const isNotionTab = (id) => typeof id === 'string' && id.startsWith('notion:');
+  const notionMeta = (nid) => state.notionPages.find((p) => p.id === nid) || notionCache[nid]?.page || null;
+
+  function saveNotionCache() {
+    Object.keys(notionCache)
+      .sort((a, b) => notionCache[b].fetchedAt - notionCache[a].fetchedAt)
+      .slice(15)
+      .forEach((id) => delete notionCache[id]);
+    try { localStorage.setItem(NOTION_CACHE_KEY, JSON.stringify(notionCache)); } catch { /* sem espaço */ }
+  }
+  function safeUrl(u) {
+    if (typeof u !== 'string') return null;
+    if (/^https?:\/\//i.test(u)) return u;
+    if (/^\/[a-z0-9-]/i.test(u)) return `https://www.notion.so${u}`;
+    return null;
+  }
+  function iconHTML(icon, cls = '') {
+    if (icon?.emoji) return esc(icon.emoji);
+    const url = safeUrl(icon?.url);
+    if (url) return `<img class="nicon ${cls}" src="${esc(url)}" alt="" loading="lazy">`;
+    return '📄';
+  }
+  function notionErrorText(e) {
+    const map = {
+      not_configured: 'A sincronização (Supabase) ainda não foi configurada.',
+      not_logged: 'Entre na sua conta do Mhytos para ver o Notion.',
+      function_missing: 'A função “notion” ainda não foi publicada no Supabase.',
+      notion_not_configured: 'Falta guardar o token do Notion no Supabase (secret NOTION_TOKEN).',
+      unauthorized: 'O token do Notion é inválido. Gere outro na integração e atualize o secret.',
+      object_not_found: 'O Notion não encontrou esta página. Compartilhe-a com a integração: no Notion, ••• → Conexões → Mhytos.',
+      restricted_resource: 'A integração não tem permissão para esta página. No Notion: ••• → Conexões → Mhytos.',
+      rate_limited: 'O Notion pediu uma pausa. Tente de novo em alguns segundos.',
+      forbidden: 'Esta conta não tem acesso ao Notion deste projeto.',
+      network: 'Sem conexão com a internet.',
+    };
+    return map[e?.code] || e?.message || 'Não foi possível falar com o Notion.';
+  }
+
+  /** Guarda a página na lista do Notion da barra lateral (sincronizada). */
+  function rememberNotion(meta, bump = true) {
+    if (!meta?.id) return;
+    const item = { id: meta.id, title: meta.title || 'Sem título', icon: meta.icon || null, url: meta.url || null };
+    const i = state.notionPages.findIndex((p) => p.id === meta.id);
+    if (i >= 0) {
+      const changedMeta = JSON.stringify(state.notionPages[i]) !== JSON.stringify(item);
+      if (!bump && !changedMeta) return;
+      state.notionPages.splice(i, 1);
+      state.notionPages.splice(bump ? 0 : i, 0, item);
+    } else {
+      state.notionPages.unshift(item);
+    }
+    state.notionPages = state.notionPages.slice(0, 12);
+    save();
+  }
+  function forgetNotion(nid) {
+    state.notionPages = state.notionPages.filter((p) => p.id !== nid);
+    if (state.openTabs.includes(`notion:${nid}`)) closeTab(`notion:${nid}`);
+    save();
+    renderNotionList();
+  }
+
+  function openNotion(meta, bump = true) {
+    if (!meta?.id) return;
+    rememberNotion(meta, bump);
+    const tid = `notion:${meta.id}`;
+    if (!state.openTabs.includes(tid)) state.openTabs.push(tid);
+    state.activePage = tid;
+    save(false);
+    if (state.view !== 'paginas') setView('paginas'); else renderPagesView();
+    loadNotion(meta.id);
+  }
+
+  async function loadNotion(nid, force = false) {
+    const c = notionCache[nid];
+    if (!force && c && Date.now() - c.fetchedAt < NOTION_FRESH_MS) return;
+    if (ui.notionLoading.has(nid)) return;
+    ui.notionLoading.add(nid);
+    delete ui.notionErrors[nid];
+    refreshNotionView(nid);
+    try {
+      const data = await window.MhytosSync.invoke('notion', { action: 'page', id: nid });
+      notionCache[nid] = { fetchedAt: Date.now(), page: data.page, blocks: data.blocks || [], truncated: !!data.truncated };
+      saveNotionCache();
+      rememberNotion(data.page, false);
+    } catch (e) {
+      ui.notionErrors[nid] = notionErrorText(e);
+    } finally {
+      ui.notionLoading.delete(nid);
+      refreshNotionView(nid);
+      renderNotionList();
+    }
+  }
+  function refreshNotionView(nid) {
+    if (state.view === 'paginas' && state.activePage === `notion:${nid}`) { renderTabs(); renderPageBody(); }
+  }
+
+  /* ---------- Renderização dos blocos do Notion (somente leitura) ---------- */
+  function rt(list = []) {
+    return list.map((r) => {
+      let h = esc(r.text);
+      if (r.c) h = `<code>${h}</code>`;
+      if (r.b) h = `<b>${h}</b>`;
+      if (r.i) h = `<i>${h}</i>`;
+      if (r.s) h = `<s>${h}</s>`;
+      if (r.u) h = `<u>${h}</u>`;
+      const href = safeUrl(r.href);
+      if (href) h = `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${h}</a>`;
+      return h;
+    }).join('');
+  }
+  const plainRt = (list = []) => list.map((r) => r.text).join('');
+
+  function nBlocks(list = []) {
+    let n = 0;
+    return list.map((b) => {
+      n = b.type === 'numbered_list_item' ? n + 1 : 0;
+      return nBlock(b, n);
+    }).join('');
+  }
+  function nBlock(b, n) {
+    const t = rt(b.rich);
+    const kids = b.children?.length && !['table', 'column_list'].includes(b.type) ? `<div class="blk__children">${nBlocks(b.children)}</div>` : '';
+    const row = (type, inner, extra = '') => `<div class="blk blk--${type}" ${extra}>${inner}</div>${kids}`;
+    const text = (fallback = '') => `<div class="blk__text">${t || fallback}</div>`;
+    const url = safeUrl(b.url);
+    switch (b.type) {
+      case 'paragraph': return row('text', text('&nbsp;'));
+      case 'heading_1': return row('h1', text());
+      case 'heading_2': return row('h2', text());
+      case 'heading_3': return row('h3', text());
+      case 'bulleted_list_item': return row('bullet', text());
+      case 'numbered_list_item': return row('numbered', text(), `data-n="${n}."`);
+      case 'to_do': return `<div class="blk blk--todo ${b.checked ? 'is-checked' : ''}"><input type="checkbox" class="check" disabled ${b.checked ? 'checked' : ''} aria-label="${b.checked ? 'Feito' : 'Pendente'}">${text()}</div>${kids}`;
+      case 'toggle': return `<details class="ntoggle"><summary>${t || 'Sem título'}</summary>${kids}</details>`;
+      case 'quote': return row('quote', text());
+      case 'callout': return `<div class="blk blk--callout"><span class="blk__emoji" aria-hidden="true">${b.icon ? iconHTML(b.icon, 'nicon--sm') : '💡'}</span><div class="blk__text">${t}${kids}</div></div>`;
+      case 'divider': return '<div class="blk blk--divider" role="separator"><hr></div>';
+      case 'code': return `<pre class="ncode"><code>${esc(plainRt(b.rich))}</code></pre>`;
+      case 'equation': return `<pre class="ncode"><code>${esc(plainRt(b.rich))}</code></pre>`;
+      case 'image':
+        return url ? `<figure class="nimg"><img src="${esc(url)}" alt="${esc(plainRt(b.caption))}" loading="lazy">${b.caption?.length ? `<figcaption>${rt(b.caption)}</figcaption>` : ''}</figure>` : '';
+      case 'video': case 'file': case 'pdf': case 'audio': case 'bookmark': case 'embed': case 'link_preview':
+        return url ? `<a class="nlink" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">🔗</span><span>${b.caption?.length ? rt(b.caption) : esc(url)}</span></a>` : '';
+      case 'child_page':
+        return `<button class="nlink" data-notion-open="${esc(b.id)}" data-title="${esc(b.title)}"><span aria-hidden="true">📄</span><span>${esc(b.title || 'Sem título')}</span></button>`;
+      case 'link_to_page':
+        return b.pageId ? `<button class="nlink" data-notion-open="${esc(b.pageId)}" data-title="Página vinculada"><span aria-hidden="true">↗</span><span>Página vinculada</span></button>` : '';
+      case 'child_database':
+        return `<div class="nlink nlink--muted"><span aria-hidden="true">🗃️</span><span>${esc(b.title || 'Banco de dados')} — abra no Notion para ver</span></div>`;
+      case 'table': {
+        const rows = (b.children || []).filter((r) => r.type === 'table_row');
+        if (!rows.length) return '';
+        const cell = (tag, c) => `<${tag}>${rt(c)}</${tag}>`;
+        return `<div class="ntable-wrap"><table class="ntable">${rows.map((r, i) =>
+          `<tr>${(r.cells || []).map((c) => cell(b.header && i === 0 ? 'th' : 'td', c)).join('')}</tr>`).join('')}</table></div>`;
+      }
+      case 'column_list':
+        return `<div class="ncols">${(b.children || []).map((col) => `<div class="ncol">${nBlocks(col.children)}</div>`).join('')}</div>`;
+      case 'column': case 'synced_block': return kids;
+      default: return '';
+    }
+  }
+
+  function renderNotionBody(nid) {
+    const meta = notionMeta(nid);
+    const cached = notionCache[nid];
+    const loading = ui.notionLoading.has(nid);
+    const err = ui.notionErrors[nid];
+    const url = safeUrl(meta?.url);
+    let content;
+    if (cached) {
+      content = `<div class="editor editor--readonly">${nBlocks(cached.blocks) || '<p class="side-empty">Esta página está vazia.</p>'}</div>
+        ${cached.truncated ? '<p class="dlg__note">Página muito longa: mostrando só o começo. Abra no Notion para ver tudo.</p>' : ''}`;
+    } else if (err) {
+      content = '';
+    } else {
+      content = '<div class="nskeleton" aria-label="Carregando página do Notion"><span></span><span></span><span></span><span></span></div>';
+    }
+    $('#pageWrap').innerHTML = `<article class="page page--notion">
+      <div class="page__icon page__icon--static" aria-hidden="true">${iconHTML(meta?.icon, 'nicon--lg')}</div>
+      <h1 class="page__title">${esc(meta?.title || 'Sem título')}</h1>
+      <div class="page__meta">
+        <span class="notion-badge"><span class="notion-mark" aria-hidden="true">N</span>Notion · somente leitura</span>
+        <span>${loading ? 'Carregando…' : cached ? `Atualizada ${relTime(cached.fetchedAt)}` : ''}</span>
+        <span class="spacer"></span>
+        <button class="link-btn" data-notion-refresh="${esc(nid)}" ${loading ? 'disabled' : ''}>Atualizar</button>
+        ${cached ? `<button class="link-btn" data-notion-import="${esc(nid)}">Copiar para o Mhytos</button>` : ''}
+        ${url ? `<a class="link-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Abrir no Notion ↗</a>` : ''}
+      </div>
+      ${err ? `<div class="acct-warn"><b>Não deu para carregar${cached ? ' a versão mais nova' : ''}.</b><p>${esc(err)}</p>
+        ${/conta|Supabase/.test(err) ? '<p><button class="link-btn" data-action="account">Abrir sincronização</button></p>' : ''}</div>` : ''}
+      ${content}
+    </article>`;
+  }
+
+  /** Cria uma página editável do Mhytos a partir de uma página do Notion. */
+  function notionToBlocks(list = [], out = []) {
+    const map = {
+      paragraph: 'text', heading_1: 'h1', heading_2: 'h2', heading_3: 'h3', bulleted_list_item: 'bullet',
+      numbered_list_item: 'numbered', to_do: 'todo', quote: 'quote', callout: 'callout', toggle: 'bullet',
+    };
+    for (const b of list) {
+      const text = plainRt(b.rich).replace(/\n/g, ' ');
+      if (b.type === 'divider') out.push(blk('divider'));
+      else if (map[b.type]) { if (text || b.type !== 'paragraph') out.push(blk(map[b.type], text, !!b.checked)); }
+      else if (b.type === 'code' || b.type === 'equation') out.push(blk('quote', text));
+      else if (b.url && ['image', 'video', 'file', 'pdf', 'audio', 'bookmark', 'embed', 'link_preview'].includes(b.type)) out.push(blk('text', `${plainRt(b.caption) || 'Link'}: ${b.url}`));
+      else if (b.type === 'child_page' || b.type === 'child_database') out.push(blk('text', `📄 ${b.title}`));
+      else if (b.type === 'table') (b.children || []).forEach((r) => out.push(blk('bullet', (r.cells || []).map(plainRt).join(' | '))));
+      if (b.children?.length && b.type !== 'table') notionToBlocks(b.type === 'column_list' ? b.children.flatMap((c) => c.children || []) : b.children, out);
+    }
+    return out;
+  }
+  function importNotion(nid) {
+    const cached = notionCache[nid], meta = notionMeta(nid);
+    if (!cached) return;
+    const blocks = notionToBlocks(cached.blocks);
+    const p = {
+      id: uid(), icon: meta?.icon?.emoji || '📄', title: meta?.title || 'Sem título', area: ui.areaFilter,
+      blocks: blocks.length ? blocks : [blk('text')], updatedAt: Date.now(),
+    };
+    state.pages.unshift(p);
+    openPage(p.id);
+    renderPanelDocs();
+    toast('Cópia criada no Mhytos — editar aqui não altera o Notion');
+  }
+
+  /* ---------- Busca de páginas do Notion ---------- */
+  let notionSearchTimer;
+  function openNotionSearch() {
+    const body = $('#notionBody');
+    if (!window.MhytosSync?.ready()) {
+      body.innerHTML = `<p class="dlg__lead">Para abrir suas páginas do Notion aqui dentro, o Mhytos precisa estar com a <b>sincronização ativa e sua conta conectada</b> — o acesso ao Notion fica guardado com segurança no Supabase.</p>
+        <p class="dlg__note">O passo a passo está no README, na seção “Integração com o Notion”.</p>
+        <div class="dlg__actions"><span class="spacer"></span><button type="button" class="btn btn--dark" data-close-then="account">Abrir sincronização</button></div>`;
+    } else {
+      body.innerHTML = `<label class="notion-search"><span class="sr-only">Buscar no Notion</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="notionQuery" placeholder="Buscar páginas pelo título…" autocomplete="off"></label>
+        <ul class="notion-results" id="notionResults" aria-live="polite"></ul>
+        <p class="field-hint" style="margin-top:0">Só aparecem páginas compartilhadas com a integração “Mhytos” no Notion.</p>`;
+      searchNotion('');
+    }
+    $('#notionDialog').showModal();
+    $('#notionQuery')?.focus();
+  }
+  async function searchNotion(query) {
+    const list = $('#notionResults');
+    if (!list) return;
+    list.innerHTML = '<li class="side-empty">Buscando…</li>';
+    try {
+      const data = await window.MhytosSync.invoke('notion', { action: 'search', query });
+      if ($('#notionQuery') && $('#notionQuery').value.trim() !== query) return;   // resposta antiga
+      ui.notionResults = data.results || [];
+      list.innerHTML = ui.notionResults.length
+        ? ui.notionResults.map((p, i) => `<li><button class="notion-result" data-notion-pick="${i}">
+            <span class="notion-result__icon" aria-hidden="true">${iconHTML(p.icon)}</span>
+            <span class="notion-result__txt"><b>${esc(p.title)}</b>${p.edited ? `<small>Editada ${relTime(Date.parse(p.edited))}</small>` : ''}</span>
+            ${state.notionPages.some((x) => x.id === p.id) ? '<span class="notion-result__tag">Na lista</span>' : ''}
+          </button></li>`).join('')
+        : `<li class="side-empty">${query ? 'Nada encontrado com esse título.' : 'Nenhuma página compartilhada com a integração ainda.'}</li>`;
+    } catch (e) {
+      list.innerHTML = `<li class="field-error">${esc(notionErrorText(e))}</li>`;
+    }
+  }
+
+  function renderNotionList() {
+    const el = $('#notionList');
+    if (!el) return;
+    const active = state.view === 'paginas' ? state.activePage : null;
+    el.innerHTML = state.notionPages.length
+      ? state.notionPages.map((p) => `<li class="side-row">
+          <button class="side-item ${active === `notion:${p.id}` ? 'is-active' : ''}" data-open-page="notion:${esc(p.id)}">
+            <span class="side-item__icon" aria-hidden="true">${iconHTML(p.icon, 'nicon--sm')}</span><span class="side-item__label">${esc(p.title)}</span></button>
+          <button class="icon-btn icon-btn--xs side-row__x" data-notion-forget="${esc(p.id)}" aria-label="Tirar ${esc(p.title)} da lista">${svg(ICON.x, 12)}</button></li>`).join('')
+      : '<li><button class="side-item side-item--ghost" data-action="notion-search"><span class="side-item__icon" aria-hidden="true">＋</span><span class="side-item__label">Abrir páginas do Notion</span></button></li>';
+  }
+
   /* ---------- Ações de páginas ---------- */
   function openPage(id) {
+    if (isNotionTab(id)) { openNotion(notionMeta(id.slice(7)) || { id: id.slice(7), title: 'Página do Notion' }, false); return; }
     if (!getPage(id)) return;
     if (!state.openTabs.includes(id)) state.openTabs.push(id);
     state.activePage = id;
@@ -1265,7 +1559,7 @@
   function seedDefaults() {
     return {
       view: 'agenda', agendaMode: 'mes', mktCats: Object.keys(MKT.CATS), openTabs: [], activePage: null,
-      calendars: [{ id: 'local', name: 'Mhytos', visible: true, count: 0 }], notes: '',
+      calendars: [{ id: 'local', name: 'Mhytos', visible: true, count: 0 }], notes: '', notionPages: [],
     };
   }
   async function importBackup(file) {
@@ -1353,6 +1647,7 @@
       case 'shortcuts': $('#shortcutsDialog').showModal(); break;
       case 'backup': openBackupDialog(); break;
       case 'account': window.MhytosSync?.open(); break;
+      case 'notion-search': openNotionSearch(); break;
       default: break;
     }
   }
@@ -1377,6 +1672,17 @@
 
       if (q('#fab')) { toggleFab(); return; }
       if ((el = q('[data-close]'))) { el.closest('dialog').close(); return; }
+      if ((el = q('[data-close-then]'))) { el.closest('dialog').close(); runAction(el.dataset.closeThen); return; }
+      if ((el = q('[data-notion-pick]'))) {
+        const meta = ui.notionResults[+el.dataset.notionPick];
+        $('#notionDialog').close();
+        openNotion(meta);
+        return;
+      }
+      if ((el = q('[data-notion-open]'))) { openNotion(notionMeta(el.dataset.notionOpen) || { id: el.dataset.notionOpen, title: el.dataset.title }); return; }
+      if ((el = q('[data-notion-refresh]'))) { loadNotion(el.dataset.notionRefresh, true); return; }
+      if ((el = q('[data-notion-import]'))) { importNotion(el.dataset.notionImport); return; }
+      if ((el = q('[data-notion-forget]'))) { forgetNotion(el.dataset.notionForget); return; }
       if ((el = q('[data-action]'))) { toggleFab(false); runAction(el.dataset.action, el.dataset); return; }
       if ((el = q('[data-view-link]'))) { e.preventDefault(); goToday(); return; }
       if ((el = q('[data-view]'))) { setView(el.dataset.view); return; }
@@ -1471,6 +1777,13 @@
       F.title.value = '';
       renderTasks(); renderAreas(); renderPanel();
       toast(`Tarefa criada em ${AREA[F.area.value].name}`);
+    });
+
+    // Busca no Notion (espera a pessoa parar de digitar)
+    document.addEventListener('input', (e) => {
+      if (e.target.id !== 'notionQuery') return;
+      clearTimeout(notionSearchTimer);
+      notionSearchTimer = setTimeout(() => searchNotion(e.target.value.trim()), 350);
     });
 
     // Notas rápidas

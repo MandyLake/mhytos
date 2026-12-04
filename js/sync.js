@@ -87,8 +87,9 @@
     const merged = { ...row.data };
     LOCAL_KEYS.forEach((k) => { if (cur[k] !== undefined) merged[k] = cur[k]; });
     const pages = Array.isArray(merged.pages) ? merged.pages : [];
-    merged.openTabs = (merged.openTabs || []).filter((id) => pages.some((p) => p.id === id));
-    if (merged.activePage && !pages.some((p) => p.id === merged.activePage)) merged.activePage = merged.openTabs[0] || null;
+    const exists = (id) => String(id).startsWith('notion:') || pages.some((p) => p.id === id);
+    merged.openTabs = (merged.openTabs || []).filter(exists);
+    if (merged.activePage && !exists(merged.activePage)) merged.activePage = merged.openTabs[0] || null;
     applying = true;
     try { App().load(merged); } finally { applying = false; }
     meta.syncedAt = ts(row.updated_at);
@@ -322,6 +323,24 @@
     setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60_000);
   }
 
-  window.MhytosSync = { changed, open, syncNow };
+  /* ---------- Funções do Supabase (ex.: ponte com o Notion) ---------- */
+  function ready() { return Boolean(enabled && sb && user); }
+  async function invoke(name, body) {
+    const fail = (code, msg) => Object.assign(new Error(msg || code), { code });
+    if (!enabled || !sb) throw fail('not_configured');
+    if (!user) throw fail('not_logged');
+    const { data, error } = await sb.functions.invoke(name, { body });
+    if (error) {
+      let info = null;
+      try { info = await error.context?.json(); } catch { /* sem corpo */ }
+      const status = error.context?.status;
+      let code = info?.error;
+      if (!code) code = error.name === 'FunctionsFetchError' ? 'network' : status === 404 ? 'function_missing' : 'function_error';
+      throw fail(code, info?.message || error.message);
+    }
+    return data;
+  }
+
+  window.MhytosSync = { changed, open, syncNow, invoke, ready };
   init();
 })();
