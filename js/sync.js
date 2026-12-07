@@ -341,6 +341,53 @@
     return data;
   }
 
-  window.MhytosSync = { changed, open, syncNow, invoke, ready };
+  // Chama uma função que responde em NDJSON (uma linha JSON por evento) e repassa
+  // cada linha para onEvent conforme chega — usado pelo assistente.
+  async function stream(name, body, { onEvent, signal } = {}) {
+    const fail = (code, msg) => Object.assign(new Error(msg || code), { code });
+    if (!enabled || !sb) throw fail('not_configured');
+    if (!user) throw fail('not_logged');
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) throw fail('not_logged');
+    let res;
+    try {
+      res = await fetch(`${cfg.supabaseUrl.replace(/\/$/, '')}/functions/v1/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: cfg.supabaseKey },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw fail('network');
+    }
+    if (!res.ok) {
+      const info = await res.json().catch(() => null);
+      throw fail(info?.error || (res.status === 404 ? 'function_missing' : 'function_error'), info?.message);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    const emit = (line) => {
+      let ev = null;
+      try { ev = JSON.parse(line); } catch { return; } // linha inválida: ignora
+      onEvent?.(ev);
+    };
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line) emit(line);
+      }
+    }
+    if (buf.trim()) emit(buf.trim());
+  }
+
+  window.MhytosSync = { changed, open, syncNow, invoke, stream, ready };
   init();
 })();

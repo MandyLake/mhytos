@@ -8,6 +8,7 @@ Painel pessoal de vida: agenda, tarefas por área e páginas de anotação — f
 - **Datas de marketing**: feriados, datas comerciais, de profissões, gastronomia e cultura — incluindo datas móveis (Carnaval, Páscoa, Dia das Mães, Black Friday…). Lista em [`js/dates.js`](js/dates.js).
 - **Tarefas** por área: Trabalho, Faculdade, Freelas e Pessoal, com prazo e prioridade.
 - **Páginas** estilo Notion: abas, ícone, blocos com menu `/` e atalhos de Markdown.
+- **Assistente com o Claude** (opcional): conversa sobre a agenda e as tarefas.
 - **Notion de verdade** (opcional): abra páginas do seu Notion como abas dentro do painel, em modo leitura, e copie para o Mhytos quando quiser editar.
 - **Agendas externas** via importação de arquivo `.ics` (Google Agenda, Outlook, Apple).
 - **Backup** em JSON para exportar e restaurar os dados.
@@ -47,6 +48,21 @@ Precisa da sincronização acima funcionando. O site nunca vê o token do Notion
 ⚠️ O token do Notion nunca vai em `js/config.js`, no GitHub ou em mensagens — só nos *secrets* do Supabase. Se vazar, gere outro na página da integração.
 
 As páginas abertas ficam guardadas por 10 minutos para abrir rápido; o botão **Atualizar** busca de novo. **Copiar para o Mhytos** cria uma página editável com o conteúdo do Notion (a original não muda).
+
+## Assistente (Claude)
+
+Um painel de conversa (ícone de brilho na barra lateral ou tecla `A`) que responde sobre a agenda e as tarefas: o que vem pela frente, o que está atrasado, tempo livre, como organizar a semana. Por enquanto ele só consulta e sugere — não altera nada.
+
+Precisa da sincronização funcionando. A chave da API fica guardada como *secret* numa função do Supabase; o site envia só a conversa e um retrato do painel (eventos de 7 dias atrás até 30 dias à frente, tarefas e datas de marketing do mês).
+
+1. Crie uma conta no [Claude Console](https://platform.claude.com) (é separada da assinatura do claude.ai), coloque créditos em **Billing** e, se quiser, defina um limite de gasto.
+2. Em **API Keys**, gere uma chave (começa com `sk-ant-`).
+3. No Supabase: **Edge Functions → Deploy a new function → Via Editor**, nome `claude`, cole o conteúdo de [`supabase/functions/claude/index.ts`](supabase/functions/claude/index.ts) e publique.
+4. Em **Edge Functions → Secrets**, adicione `ANTHROPIC_API_KEY` com a chave do passo 2. (`ALLOWED_EMAILS` já vale para esta função também.)
+
+⚠️ A chave da API nunca vai em `js/config.js`, no GitHub ou em mensagens — só nos *secrets* do Supabase.
+
+O modelo usado é o Claude Opus 5.5 com esforço baixo (respostas rápidas). A conversa fica salva só neste navegador; o botão de lápis começa uma nova.
 
 ## Rodar no computador
 
