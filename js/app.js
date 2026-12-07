@@ -1624,234 +1624,6 @@
   function hideToast() { $('#toast').classList.remove('is-visible'); }
 
   /* =========================================================
-     ASSISTENTE (Claude) — conversa sobre a agenda e as tarefas
-     A chave da API fica no Supabase (função "claude"); o site só
-     envia a conversa e um retrato do painel.
-     ========================================================= */
-  const CHAT_KEY = 'mhytos:assistant';
-  const ASK_IDEAS = ['O que tenho hoje?', 'Planeje minha semana', 'O que está atrasado?', 'Quanto tempo livre tenho amanhã?'];
-  const chat = { messages: loadChat(), busy: false, abort: null, paintQueued: false };
-
-  function loadChat() {
-    try { const c = JSON.parse(localStorage.getItem(CHAT_KEY)); return Array.isArray(c) ? c.slice(-40) : []; } catch { return []; }
-  }
-  function saveChat() {
-    try { localStorage.setItem(CHAT_KEY, JSON.stringify(chat.messages.slice(-40))); } catch { /* sem espaço: segue só na memória */ }
-  }
-  const assistOpen = () => !$('#assist').hidden;
-
-  function toggleAssistant(force) {
-    const open = force ?? !assistOpen();
-    $('#assist').hidden = !open;
-    $('#assistBtn').setAttribute('aria-expanded', String(open));
-    if (open) { renderChat(); $('#assistInput').focus(); }
-    else $('#assistBtn').focus();
-  }
-
-  // Retrato do painel que vai junto com a pergunta (só o necessário).
-  function assistantContext() {
-    const now = new Date(), today = todayISO();
-    const from = toISO(addDays(now, -7)), to = toISO(addDays(now, 30));
-    const day = (iso) => `${iso} (${WEEK_SHORT[fromISO(iso).getDay()].toLowerCase()})`;
-    const areaName = (id) => AREA[id]?.name || 'Sem área';
-    const calName = (id) => state.calendars.find((c) => c.id === id)?.name || 'Mhytos';
-
-    const events = state.events
-      .filter((e) => e.date >= from && e.date <= to)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''))
-      .slice(0, 200)
-      .map((e) => [
-        `- ${day(e.date)}`,
-        e.start ? `${e.start}${e.end ? `–${e.end}` : ''}` : 'dia todo',
-        e.title, areaName(e.area),
-        e.location ? `local: ${e.location}` : '',
-        `agenda: ${calName(e.calendar)}`,
-      ].filter(Boolean).join(' · '));
-
-    const open = state.tasks.filter((t) => !t.done).sort(byDue).slice(0, 200).map((t) => [
-      `- [${areaName(t.area)}] ${t.title}`,
-      t.due ? `prazo ${day(t.due)}${t.due < today ? ' — ATRASADA' : ''}` : 'sem prazo',
-      t.priority === 'alta' ? 'prioridade alta' : '',
-    ].filter(Boolean).join(' · '));
-
-    const weekAgo = addDays(now, -7).getTime();
-    const done = state.tasks.filter((t) => t.done && t.doneAt && t.doneAt >= weekAgo)
-      .sort((a, b) => b.doneAt - a.doneAt).slice(0, 40)
-      .map((t) => `- [${areaName(t.area)}] ${t.title} · concluída em ${day(toISO(new Date(t.doneAt)))}`);
-
-    const mkt = mktBetween(today, toISO(addDays(now, 30))).slice(0, 25)
-      .map((m) => `- ${day(m.date)} · ${m.name} (${MKT.CATS[m.cat]?.name || m.cat})`);
-
-    const none = '- (nada)';
-    return [
-      `Áreas: ${AREAS.map((a) => a.name).join(', ')}.`,
-      `\nEventos de ${day(from)} a ${day(to)}:`, ...(events.length ? events : [none]),
-      '\nTarefas em aberto:', ...(open.length ? open : [none]),
-      '\nTarefas concluídas nos últimos 7 dias:', ...(done.length ? done : [none]),
-      '\nDatas comemorativas e de marketing nos próximos 30 dias:', ...(mkt.length ? mkt : [none]),
-    ].join('\n');
-  }
-
-  function assistantNow() {
-    const n = new Date();
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    return `${WEEK_LONG[n.getDay()]}, ${toISO(n)} ${pad(n.getHours())}:${pad(n.getMinutes())}${tz ? ` (fuso ${tz})` : ''}`;
-  }
-
-  // Markdown mínimo e seguro: escapa tudo, depois aplica **negrito** e listas.
-  function mdLite(text) {
-    const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    const out = [];
-    let list = null;
-    const flush = () => { if (list) { out.push(`<${list.tag}>${list.items.join('')}</${list.tag}>`); list = null; } };
-    for (const raw of String(text).split('\n')) {
-      const line = raw.trim();
-      const m = line.match(/^(?:([-*•])|(\d+)[.)])\s+(.*)$/);
-      if (m) {
-        const tag = m[2] ? 'ol' : 'ul';
-        if (!list || list.tag !== tag) { flush(); list = { tag, items: [] }; }
-        list.items.push(`<li>${inline(m[3])}</li>`);
-        continue;
-      }
-      flush();
-      if (line) out.push(`<p>${inline(line.replace(/^#+\s*/, ''))}</p>`);
-    }
-    flush();
-    return out.join('');
-  }
-
-  function assistErrorText(code, message) {
-    switch (code) {
-      case 'not_configured': return 'A sincronização não está configurada neste site.';
-      case 'not_logged': return 'Entre na sua conta do Mhytos para usar o assistente.';
-      case 'function_missing': return 'A função “claude” ainda não foi publicada no Supabase.';
-      case 'claude_not_configured': return 'Falta guardar a chave da API do Claude no Supabase (secret ANTHROPIC_API_KEY).';
-      case 'network': return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
-      default: return message || 'Algo deu errado. Tente de novo.';
-    }
-  }
-
-  function chatPayload() {
-    const out = [];
-    for (const m of chat.messages) {
-      if ((m.role !== 'user' && m.role !== 'assistant') || !m.content) continue;
-      const last = out[out.length - 1];
-      if (last && last.role === m.role) last.content += `\n\n${m.content}`; // junta mensagens seguidas do mesmo lado
-      else out.push({ role: m.role, content: m.content });
-    }
-    return out;
-  }
-
-  function msgHTML(m, i) {
-    if (m.role === 'user') return `<div class="msg msg--user">${esc(m.content)}</div>`;
-    if (m.role === 'error') {
-      const login = m.code === 'not_logged' || m.code === 'not_configured';
-      return `<div class="msg msg--error" role="alert">${esc(m.content)}${login ? '<br><button class="btn btn--sm btn--dark" data-action="account">Entrar</button>' : ''}</div>`;
-    }
-    const typing = chat.busy && i === chat.messages.length - 1 && !m.content;
-    return `<div class="msg msg--bot" data-msg="${i}">${typing ? '<span class="typing" aria-label="Escrevendo"><i></i><i></i><i></i></span>' : mdLite(m.content)}${m.stopped ? '<span class="msg__stopped">Resposta interrompida.</span>' : ''}</div>`;
-  }
-
-  function renderChat() {
-    const log = $('#assistLog');
-    if (!chat.messages.length) {
-      const ready = window.MhytosSync?.ready();
-      log.innerHTML = `<div class="assist__empty">
-        <p class="assist__hello">${greetingWord()}! <span>Em que posso ajudar com a sua agenda?</span></p>
-        ${ready
-          ? `<p class="assist__lead">Eu vejo seus eventos, tarefas e as datas de marketing do mês. Por enquanto só consulto e sugiro — não altero nada no painel.</p>
-             <div class="assist__chips">${ASK_IDEAS.map((q) => `<button class="assist__chip" data-assist-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>`
-          : `<p class="assist__lead">Para conversar com o assistente, entre na sua conta do Mhytos — a conexão com o Claude fica guardada com segurança no Supabase.</p>
-             <div><button class="btn btn--sm btn--dark" data-action="account">Entrar</button></div>`}
-      </div>`;
-    } else {
-      log.innerHTML = chat.messages.map(msgHTML).join('');
-      log.scrollTop = log.scrollHeight;
-    }
-    const send = $('#assistSend');
-    send.classList.toggle('is-stop', chat.busy);
-    send.setAttribute('aria-label', chat.busy ? 'Parar resposta' : 'Enviar');
-    send.innerHTML = chat.busy
-      ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
-  }
-  function greetingWord() {
-    const h = new Date().getHours();
-    return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  }
-
-  // Atualiza só a última resposta enquanto ela chega (no máximo uma vez por quadro).
-  function paintReply() {
-    if (chat.paintQueued) return;
-    chat.paintQueued = true;
-    requestAnimationFrame(() => {
-      chat.paintQueued = false;
-      const i = chat.messages.length - 1;
-      const el = $(`#assistLog [data-msg="${i}"]`);
-      if (!el) { renderChat(); return; }
-      const log = $('#assistLog');
-      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-      el.innerHTML = mdLite(chat.messages[i].content);
-      if (atBottom) log.scrollTop = log.scrollHeight;
-    });
-  }
-
-  async function sendAssistant(text) {
-    text = String(text || '').trim();
-    if (!text || chat.busy) return;
-    const input = $('#assistInput');
-    input.value = ''; autosizeAssist();
-    chat.messages.push({ role: 'user', content: text });
-    if (!window.MhytosSync?.ready()) {
-      const code = window.MhytosSync ? 'not_logged' : 'not_configured';
-      chat.messages.push({ role: 'error', code, content: assistErrorText(code) });
-      saveChat(); renderChat();
-      return;
-    }
-    const reply = { role: 'assistant', content: '' };
-    const payload = chatPayload();
-    chat.messages.push(reply);
-    chat.busy = true;
-    chat.abort = new AbortController();
-    renderChat();
-
-    let failure = null;
-    try {
-      await window.MhytosSync.stream('claude', { messages: payload, context: assistantContext(), now: assistantNow() }, {
-        signal: chat.abort.signal,
-        onEvent: (ev) => {
-          if (typeof ev.t === 'string') { reply.content += ev.t; paintReply(); }
-          else if (ev.error) failure = { code: ev.error, message: ev.message };
-        },
-      });
-    } catch (e) {
-      if (e.name === 'AbortError') reply.stopped = true;
-      else failure = { code: e.code, message: e.message };
-    }
-    chat.busy = false;
-    chat.abort = null;
-    if (!reply.content && !reply.stopped) chat.messages.splice(chat.messages.indexOf(reply), 1);
-    if (failure) chat.messages.push({ role: 'error', code: failure.code, content: assistErrorText(failure.code, failure.message) });
-    saveChat();
-    renderChat();
-    if (assistOpen()) input.focus();
-  }
-
-  function newChat() {
-    chat.abort?.abort();
-    chat.messages = [];
-    saveChat();
-    renderChat();
-    $('#assistInput').focus();
-  }
-
-  function autosizeAssist() {
-    const ta = $('#assistInput');
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.min(ta.scrollHeight, 140)}px`;
-  }
-
-  /* =========================================================
      MENU "+" (FAB)
      ========================================================= */
   function toggleFab(force) {
@@ -1876,7 +1648,6 @@
       case 'backup': openBackupDialog(); break;
       case 'account': window.MhytosSync?.open(); break;
       case 'notion-search': openNotionSearch(); break;
-      case 'assistant': toggleAssistant(); break;
       default: break;
     }
   }
@@ -1912,9 +1683,6 @@
       if ((el = q('[data-notion-refresh]'))) { loadNotion(el.dataset.notionRefresh, true); return; }
       if ((el = q('[data-notion-import]'))) { importNotion(el.dataset.notionImport); return; }
       if ((el = q('[data-notion-forget]'))) { forgetNotion(el.dataset.notionForget); return; }
-      if ((el = q('[data-assist-ask]'))) { sendAssistant(el.dataset.assistAsk); return; }
-      if (q('#assistClose')) { toggleAssistant(false); return; }
-      if (q('#assistNew')) { newChat(); return; }
       if ((el = q('[data-action]'))) { toggleFab(false); runAction(el.dataset.action, el.dataset); return; }
       if ((el = q('[data-view-link]'))) { e.preventDefault(); goToday(); return; }
       if ((el = q('[data-view]'))) { setView(el.dataset.view); return; }
@@ -2021,24 +1789,11 @@
     // Notas rápidas
     $('#quickNotes').addEventListener('input', (e) => { state.notes = e.target.value; save(); });
 
-    // Assistente
-    $('#assistForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (chat.busy) chat.abort?.abort();
-      else sendAssistant($('#assistInput').value);
-    });
-    $('#assistInput').addEventListener('input', autosizeAssist);
-    $('#assistInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#assistForm').requestSubmit(); }
-    });
-
     // Atalhos de teclado
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        const busyUi = e.defaultPrevented || slash.open || !$('#emojiPop').hidden || !!document.querySelector('dialog[open]');
         closeSlash(); $('#emojiPop').hidden = true;
         if (!$('#fabMenu').hidden) { toggleFab(false); $('#fab').focus(); }
-        else if (assistOpen() && !busyUi) { toggleAssistant(false); return; }
       }
       const t = e.target;
       if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2046,7 +1801,6 @@
       const k = e.key.toLowerCase();
       const map = {
         1: () => setView('agenda'), 2: () => setView('tarefas'), 3: () => setView('paginas'),
-        a: () => toggleAssistant(true),
         n: () => openTaskDialog(), e: () => openEventDialog(), p: () => newPage(), t: () => goToday(),
         m: () => { if (state.view !== 'agenda') setView('agenda'); setMode('mes'); },
         s: () => { if (state.view !== 'agenda') setView('agenda'); setMode('semana'); },
