@@ -15,6 +15,12 @@ create table if not exists public.mhytos_state (
 
 alter table public.mhytos_state enable row level security;
 
+-- Só usuários logados acessam a tabela pela API (visitantes anônimos, não);
+-- as regras abaixo ainda limitam cada pessoa à própria linha.
+revoke all on public.mhytos_state from anon;
+grant select, insert, update, delete on public.mhytos_state to authenticated;
+revoke truncate, references, trigger on public.mhytos_state from authenticated;
+
 drop policy if exists "Ler os próprios dados" on public.mhytos_state;
 create policy "Ler os próprios dados" on public.mhytos_state
   for select to authenticated

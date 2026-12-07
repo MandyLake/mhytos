@@ -6,6 +6,6 @@
    do arquivo supabase/schema.sql. NUNCA coloque aqui a chave secreta / service_role.
    Deixe vazio para usar o Mhytos só neste navegador. */
 window.MHYTOS_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://hcgtqzsasbuhstvpozwp.supabase.co',
+  supabaseKey: 'sb_publishable_e0dOp4P8ByVV4Mog2k2z-A_3EIsbUCf',
 };
